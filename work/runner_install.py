@@ -14,12 +14,14 @@ from django.http import HttpResponse
 def bundle(request):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name in ("runner.py", "runner_manage.py", "cli_sessions.py", "trae_session.py", "pipeline_actions.py", "release_actions.py",
+        for name in ("runner.py", "runner_manage.py", "cli_sessions.py", "trae_session.py", "pipeline_actions.py", "release_actions.py", "verified_run.py",
                      "actions.example.json", "pipeline.actions.example.json", "trae.actions.example.json"):
             archive.write(Path(settings.BASE_DIR) / name, "rsi-runner/" + name)
         archive.writestr("rsi-runner/README.txt", """RSI Runner — Python 3.10+ / Linux 或 macOS
 1. 在控制面注册机器，取得一次性令牌。
-2. 按 examples 配置 actions.json。Agent 动作的 repo 指向本机仓库；流水线使用 pipeline 驱动。
+2. 使用工程模板时，在此目录创建 actions.json。以下示例使用已登录的 Codex CLI：
+   {"code": {"driver": "codex", "repo": "/srv/rsi/project", "sandbox": "workspace-write"}, "pipeline": {"driver": "pipeline"}}
+   将 repo 改为本机 Git 仓库路径。在控制面把 Agent 动作设为 code，脚本动作设为 pipeline，两者选择本机器池。
 3. 在此目录执行 bash install.sh，填写机器令牌及可达的控制面地址。
 4. 执行 bash run.sh。回到机器池核对心跳和动作。
 远端必须 HTTPS；127.0.0.1 仅用于本机。CLI 与登录由机器管理员配置。

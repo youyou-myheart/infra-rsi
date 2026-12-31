@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.views import LoginView
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
@@ -31,6 +32,14 @@ class WorkspaceMiddleware:
                 request.workspace = groups.first()
             request.user.active_workspace = request.workspace
         return self.get_response(request)
+
+
+class WorkspaceLogin(LoginView):
+    template_name = "account_form.html"
+    extra_context = {"heading": "登录工作空间", "submit": "登录"}
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(first_install=not get_user_model().objects.exists(), **kwargs)
 
 
 class SignupForm(UserCreationForm):

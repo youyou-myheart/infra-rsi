@@ -2,4 +2,19 @@
 <header class="pagehead"><div><span class="eyebrow">ENGINEERING / ITERATION</span><h1>把整个工程串起来</h1><p class="subtitle">配置一次，按证据推进每轮修改；未通过先回滚，通过后合入，达到目标停止。</p></div><a href="/settings/workflows/">返回模板列表</a></header>
 <nav class="config-guide" aria-label="工程预设"><b>从预设开始</b> · <a href="?preset=service">服务部署</a> · <a href="?preset=python">Python 测试</a> · <a href="?preset=node">Node 测试与构建</a><p>选择预设后填写真实部署、合入和回滚脚本。人工审批可分别配置。</p></nav>
 <section class="config-guide"><div class="config-flow"><div><strong>01 修改 · review</strong><small>Agent 在共享代码目录工作</small></div><div><strong>02 部署 · case</strong><small>Runner 执行你的脚本</small></div><div><strong>03 评估 · 合入</strong><small>通过本轮验收后合入</small></div><div><strong>04 判断目标</strong><small>达成则结束，否则进入下一轮</small></div></div><p>review、case 或评估失败 → 回滚 → 回到代码修改。回滚或合入异常 → 人工核对。超时与不合法的 Agent 判断不会自动放行。</p><p>所有自动步骤在同一台机器共享工程目录。Runner 的 Agent 动作需配置仓库；脚本动作须启用 pipeline 驱动。请将示例 ci 脚本替换为工程实际命令，回滚脚本须能处理尚未部署和重复恢复。</p></section>
-<form method="post" class="config-form">{% csrf_token %}<div class="config-fields">{% include "config_fields.html" %}</div><button class="primary">生成工程草稿</button></form>{% endblock %}
+<section class="config-guide"><a href="?preset=self">使用 infra-rsi 健康探针自优化预设 →</a><p>固定候选模式在独立目录部署同一提交，case 最后一行须输出 JSON。Agent 的 repo 配置决定可用的本机仓库；测试机需安装工程依赖。</p></section>
+<form method="post" class="config-form">{% csrf_token %}<div class="config-fields">{% include "config_fields.html" %}</div><button class="primary">生成工程草稿</button></form>
+<script>
+const fixed = document.getElementById('id_fixed');
+function releaseFields() {
+  for (const key of ['repository', 'baseline', 'accept', 'stop', 'merge', 'rollback', 'deploy']) {
+    const field = document.getElementById('id_' + key);
+    const show = ['repository', 'baseline', 'accept', 'stop'].includes(key) === fixed.checked;
+    field.closest('.config-field').hidden = !show;
+    field.disabled = !show;
+    field.required = show;
+  }
+}
+fixed.addEventListener('change', releaseFields);
+releaseFields();
+</script>{% endblock %}

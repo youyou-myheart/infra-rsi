@@ -79,7 +79,7 @@ def upgrade(root, archive):
             raise ValueError("仍有待核对执行或未回传结果，暂不能升级")
         with zipfile.ZipFile(archive) as bundle:
             manifest = json.loads(bundle.read("rsi-runner/manifest.json"))
-            allowed = {"runner.py", "runner_manage.py", "cli_sessions.py", "trae_session.py", "pipeline_actions.py", "release_actions.py", "run.sh", "install.sh", "README.txt", "actions.example.json", "pipeline.actions.example.json", "trae.actions.example.json"}
+            allowed = {"runner.py", "runner_manage.py", "cli_sessions.py", "trae_session.py", "pipeline_actions.py", "release_actions.py", "verified_run.py", "run.sh", "install.sh", "README.txt", "actions.example.json", "pipeline.actions.example.json", "trae.actions.example.json"}
             if not isinstance(manifest, dict) or set(manifest) != allowed:
                 raise ValueError("升级包文件清单不匹配")
             contents = {name: bundle.read("rsi-runner/" + name) for name in allowed}

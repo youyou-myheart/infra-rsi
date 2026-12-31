@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}{{ heading }}{% endblock %}{% block crumb %}账号{% endblock %}{% block content %}
 <header class="pagehead"><div><span class="eyebrow">ACCOUNT / ACCESS</span><h1>{{ heading }}</h1><p class="subtitle">使用个人账号协作，任务与执行记录保留在所属工作区。</p></div></header>
 <section class="config-guide account-panel">{% if notice %}<p role="status">{{ notice }}</p><a href="/">返回任务看板 →</a>{% endif %}
-{% if form %}<form method="post" class="config-form">{% csrf_token %}{{ form.non_field_errors }}<div class="config-fields">{% include "config_fields.html" %}</div><input type="hidden" name="next" value="{{ next }}"><button class="primary">{{ submit }}</button></form>{% endif %}
+{% if form %}<form method="post" class="config-form">{% csrf_token %}<div class="config-fields">{% include "config_fields.html" %}</div><input type="hidden" name="next" value="{{ next }}"><button class="primary">{{ submit }}</button></form>{% endif %}
 {% if validlink == False %}<p role="alert">恢复链接已失效，请重新申请。</p>{% endif %}
-{% if not user.is_authenticated %}<p><a href="/accounts/signup/">首次安装 / 邀请注册</a> · <a href="/accounts/reset/">忘记密码</a></p>{% endif %}</section>{% endblock %}
+{% if request.resolver_match.url_name == "login" %}<p>{% if first_install %}<a href="/accounts/signup/">首次安装：创建管理员账号</a>{% else %}新成员请通过工作区邀请链接注册。{% endif %} · <a href="/accounts/reset/">忘记密码</a></p>{% elif not user.is_authenticated %}<a href="/accounts/login/">返回登录</a>{% endif %}</section>{% endblock %}

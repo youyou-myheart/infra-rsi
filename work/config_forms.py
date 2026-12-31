@@ -17,12 +17,13 @@ class ProjectForm(forms.ModelForm):
         self.fields["project"].label = "所属项目"
         self.fields["project"].empty_label = "默认项目"
         self.fields["project"].required = False
-        if getattr(user, "active_workspace", None):
-            self.initial.setdefault("project", user.active_workspace.pk)
+        if not self.instance.pk and getattr(user, "active_workspace", None):
+            self.initial["project"] = user.active_workspace.pk
         if projects.exists() and not user.is_superuser:
             self.fields["project"].required = True
             self.fields["project"].empty_label = None
-            self.initial.setdefault("project", projects.first().pk)
+            if not self.instance.pk and not self.initial.get("project"):
+                self.initial["project"] = projects.first().pk
         if self.instance.pk:
             self.fields["project"].disabled = True
         for field in self.fields.values():

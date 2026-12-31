@@ -79,7 +79,7 @@ class Task(models.Model):
     def state_label(self):
         return {"queued": "排队中", "running": "执行中", "judging": "Agent 评判中", "waiting": "等待确认",
                 "review": "待复核", "failed": "失败", "done": "完成", "exhausted": "预算耗尽",
-                "document": "上下文"}.get(self.status, self.status)
+                "awaiting_access": "等待账号授权", "document": "上下文"}.get(self.status, self.status)
     decision_for = models.OneToOneField("Attempt", null=True, on_delete=models.PROTECT, related_name="decision_task")
     project = models.ForeignKey("auth.Group", null=True, on_delete=models.PROTECT)
     inputs = models.JSONField(default=dict)

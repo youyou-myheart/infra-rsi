@@ -12,6 +12,20 @@ def validate_flow(graph):
     if not isinstance(graph, dict) or not isinstance(graph.get("nodes"), dict):
         raise ValidationError("缺少 nodes")
     nodes = graph["nodes"]
+    if "release" in graph:
+        from verified_run import conditions
+        from pipeline_actions import validate_script
+        release = graph["release"]
+        if not graph.get("shared_workspace") or not isinstance(release, dict):
+            raise ValidationError("固定候选模板必须使用共享工程目录")
+        try:
+            for key in ("accept", "stop"):
+                conditions(release[key])
+            validate_script(release["cases"])
+            if not isinstance(release["repository"], str) or not release["repository"].strip():
+                raise ValueError("请选择目标仓库")
+        except (TypeError, AttributeError, ValueError, KeyError) as exc:
+            raise ValidationError(f"固定候选模板配置错误：{exc}")
     if not nodes or graph.get("start") not in nodes or {"done", "failed"} & nodes.keys():
         raise ValidationError("起始节点无效或使用了保留节点名")
     for name, node in nodes.items():
@@ -158,11 +172,9 @@ def validate_inputs(workflow, inputs):
         raise ValidationError("待晋升模板版本不存在")
 
 
-@transaction.atomic
-def create_task(workflow, title, text, author, parent=None, inputs=None, owner="", project=None, assignment=None, machine=None):
+def prepare_task(workflow, title, author, project, inputs, assignment=None, machine=None, parent=None):
     validate_flow(workflow.definition)
     from .catalog import snapshot
-    project = parent.project if parent else project
     actor, bindings = snapshot(workflow, project, author, parent, assignment)
     if machine:
         if machine.project_id != getattr(project, "pk", None) or not machine.enabled or machine.draining:
@@ -182,8 +194,15 @@ def create_task(workflow, title, text, author, parent=None, inputs=None, owner="
             bindings["__machine__"] = targets.pop()
     if not title.strip() or len(title) > 240:
         raise ValidationError("标题不能为空或超过 240 字")
-    inputs = {} if inputs is None else inputs
     validate_inputs(workflow, inputs)
+    return actor, bindings
+
+
+@transaction.atomic
+def create_task(workflow, title, text, author, parent=None, inputs=None, owner="", project=None, assignment=None, machine=None):
+    project = parent.project if parent else project
+    inputs = {} if inputs is None else inputs
+    actor, bindings = prepare_task(workflow, title, author, project, inputs, assignment, machine, parent)
     task = Task.objects.create(workflow=workflow, title=title, parent=parent, inputs=inputs, owner=owner,
                                project=project, requested_by=actor, bindings=bindings)
     if "experiment" in inputs:
@@ -242,8 +261,14 @@ def claim(machine, actions):
                                   action__in=actions).order_by("pk")
     job = None
     from .catalog import agents
+    from .readiness import supports_shared_flow
     from .models import Agent
     for candidate in jobs:
+        capability = machine.capabilities.get(candidate.action, {})
+        if candidate.config.get("verify_access") and not capability.get("access_probe"):
+            continue
+        if candidate.task.workflow.definition.get("release") and not capability.get("verified_run"):
+            continue
         profile = candidate.config.get("profile")
         if profile and profile not in machine.capabilities.get(candidate.action, {}).get("profiles", []):
             continue
@@ -255,6 +280,10 @@ def claim(machine, actions):
                      not actor.groups.filter(pk=candidate.task.project_id).exists())):
             continue
         if not set(candidate.task.workflow.definition["nodes"][candidate.node].get("labels", [])) <= set(machine.labels):
+            continue
+        if (candidate.task.workflow.definition.get("shared_workspace")
+                and not candidate.task.attempt_set.filter(machine__isnull=False).exists()
+                and not supports_shared_flow(machine, actions, candidate.task)):
             continue
         if candidate.agent_id:
             agent = Agent.objects.select_for_update().get(pk=candidate.agent_id)
@@ -317,6 +346,10 @@ def finish(machine, attempt_id, code, output):
         if not passed:
             job.status = "error"
     job.save()
+    if job.status == "error" and spec["kind"] == "agent" and code == 77 and output.startswith("RSI_ACCESS: "):
+        task.status = "awaiting_access"
+        task.save(update_fields=["status"])
+        return
     if spec.get("decision") == "result" and job.status == "ok":
         try:
             choice = json.loads(output)["decision"]

@@ -20,7 +20,7 @@ from .readiness import explain
 def status(request, pk):
     task = get_object_or_404(catalog.scoped(request.user, Task.objects.all()), pk=pk)
     now = timezone.now()
-    attempts, metrics = [], []
+    attempts, metrics, releases = [], [], {}
     for job in task.attempt_set.select_related("machine").order_by("sequence"):
         attempts.append({"id": job.pk, "node": job.node, "cycle": job.cycle, "status": job.status,
                          "machine": job.machine.name if job.machine else "待分配",
@@ -32,12 +32,18 @@ def status(request, pk):
             continue
         if not isinstance(report, dict):
             continue
+        node = task.workflow.definition["nodes"].get(job.node, {})
+        if task.workflow.definition.get("release") and node.get("settings", {}).get("release_step") and "baseline" in report:
+            releases[job.cycle] = {k: report.get(k) for k in ("baseline", "candidate", "deployed", "tested", "merged", "accepted", "complete", "report")}
+            if node["settings"]["release_step"] == "test":
+                report = {"metrics": report.get("report", {})}
         values = report.get("metrics", {})
         if isinstance(values, dict):
             for name, value in values.items():
                 if type(value) in (int, float) and math.isfinite(value):
                     metrics.append({"cycle": job.cycle, "node": job.node, "name": name, "value": value})
     guidance = {
+        "awaiting_access": "请在原执行机器上完成 CLI 授权，刷新本页后点击「验证并继续」。",
         "review": "执行结果待核对。先检查部署与 Git 状态，再批准分支或重试；系统不会自动重放未知外部操作。",
         "waiting": "等待人工审批，通过后继续成功分支，拒绝后进入失败分支。",
         "failed": "流程已失败；查看最后节点的输出，修复原因后从执行记录重试。",
@@ -45,7 +51,7 @@ def status(request, pk):
     }.get(task.status, "")
     result = JsonResponse({"status": task.status, "label": task.state_label, "node": task.node,
                          "cycles": task.cycles, "steps": task.steps, "guidance": guidance,
-                         "queue": explain(task), "attempts": attempts, "metrics": metrics})
+                         "queue": explain(task), "attempts": attempts, "metrics": metrics, "releases": releases})
     result["Cache-Control"] = "no-store"
     return result
 

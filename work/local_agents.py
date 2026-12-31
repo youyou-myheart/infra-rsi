@@ -206,9 +206,10 @@ def probe_status(connection):
     task = connection.probe
     attempt = task.attempt_set.order_by("-pk").first()
     output = attempt.output if attempt else ""
-    if "会员可使用 CLI" in output or "请升级权益" in output:
+    from cli_sessions import access_error
+    if access_error(output) == "账号权益不足":
         return "账号权益不足", "登录已配置，但当前账号没有 CLI 使用权益。请在官方账号开通权益或切换账号后重新验证。"
-    if "401" in output or "invalid token" in output.lower() or "unauthorized" in output.lower():
+    if "401" in output or access_error(output):
         return "需要重新登录", "模型服务拒绝了当前认证。请通过官方登录重新授权，再验证。"
     if task.status == "done" and attempt and attempt.exit_code == 0 and "RSI_AGENT_OK" in output:
         return "验证通过", "已收到模型回复，可以用此 Agent 创建对话任务。"

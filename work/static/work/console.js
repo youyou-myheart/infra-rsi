@@ -18,7 +18,7 @@ if (taskNav) {
 }
 const dialog = document.querySelector('#create-dialog');
 if (dialog) {
-  document.querySelector('[data-create]').addEventListener('click', () => dialog.showModal());
+  document.querySelectorAll('[data-create]').forEach(button => button.addEventListener('click', () => dialog.showModal()));
   dialog.querySelectorAll('[data-dismiss]').forEach(button => button.addEventListener('click', () => dialog.close()));
   const select = dialog.querySelector('#workflow');
   const schemas = JSON.parse(document.querySelector('#schemas').textContent);
@@ -27,7 +27,7 @@ if (dialog) {
   const previous = restored ? JSON.parse(restored.textContent) : {};
   for (const [key, value] of Object.entries(previous)) {
     const field = dialog.querySelector('[name="' + CSS.escape(key) + '"]');
-    if (field && key !== 'csrfmiddlewaretoken') field.value = value;
+    if (field && field.tagName !== 'BUTTON' && key !== 'csrfmiddlewaretoken') field.value = value;
   }
   let previousDefault = '';
   function fields() {
@@ -50,8 +50,13 @@ if (dialog) {
   select.addEventListener('change', fields);
   fields();
   if (Object.keys(previous).length) dialog.showModal();
+  const preview = dialog.querySelector('.launch-preview');
+  if (preview) {
+    preview.focus();
+    dialog.addEventListener('input', () => { preview.hidden = true; }, {once: true});
+  }
   const requestedFlow = new URLSearchParams(window.location.search).get('workflow');
-  if (requestedFlow && [...select.options].some(option => option.value === requestedFlow)) {
+  if (!Object.keys(previous).length && requestedFlow && [...select.options].some(option => option.value === requestedFlow)) {
     select.value = requestedFlow;
     fields();
     if (!dialog.open) dialog.showModal();

@@ -13,7 +13,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import catalog, collaboration, engine, operations
+from . import catalog, collaboration, engine, operations, readiness
 from .models import AgentGroup, Artifact, Attempt, Comment, Machine, Task, Workflow
 
 
@@ -24,8 +24,10 @@ def visible(user, queryset):
 @staff_member_required
 def board(request):
     board_error = ""
+    launch_preview = None
+    flows = catalog.flows(request.user).filter(published=True, archived=False).exclude(name="上下文记录")
     if request.method == "POST":
-        flow = get_object_or_404(catalog.flows(request.user).filter(published=True, archived=False), pk=request.POST.get("workflow"))
+        flow = get_object_or_404(flows, pk=request.POST["workflow"]) if request.POST.get("workflow", "").isdigit() else None
         projects = Group.objects.all() if request.user.is_superuser else request.user.groups.all()
         project = None
         if request.POST.get("project"):
@@ -35,6 +37,8 @@ def board(request):
         elif not request.user.is_superuser and projects.exists():
             project = projects.first()
         try:
+            if flow is None:
+                raise ValidationError("请选择当前工作区已发布的流程模板")
             values = json.loads(request.POST.get("inputs") or "{}")
             if not isinstance(values, dict):
                 raise ValidationError("运行参数须为 JSON 对象")
@@ -49,13 +53,17 @@ def board(request):
                     raise ValidationError("执行者类型无效")
                 assignment[kind] = int(ident)
             machine = get_object_or_404(visible(request.user, Machine.objects.all()), pk=request.POST["machine"]) if request.POST.get("machine") else None
-            task = engine.create_task(flow, request.POST.get("title", ""), request.POST.get("text", "") or flow.initial_text,
-                                      request.user.username, inputs=values,
-                                      owner=request.POST.get("owner", ""), project=project, assignment=assignment, machine=machine)
+            title = request.POST.get("title", "")
+            if request.POST.get("op") == "preview":
+                _, bindings = engine.prepare_task(flow, title, request.user.username, project, values, assignment, machine)
+                launch_preview = readiness.preview(flow, project, bindings)
+            else:
+                task = engine.create_task(flow, title, request.POST.get("text", "") or flow.initial_text,
+                                          request.user.username, inputs=values, owner=request.POST.get("owner", ""),
+                                          project=project, assignment=assignment, machine=machine)
+                return redirect("task", task.pk)
         except (ValueError, ValidationError) as exc:
             board_error = "; ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
-        else:
-            return redirect("task", task.pk)
     tasks = visible(request.user, Task.objects.exclude(status="document")).select_related("workflow").order_by("-pk")
     owners = tasks.exclude(owner="").order_by("owner").values_list("owner", flat=True).distinct()
     if request.GET.get("owner"):
@@ -70,7 +78,6 @@ def board(request):
         groups.setdefault(task.node, {"label": task.node, "key": "custom", "cards": []})["cards"].append(task)
         key = {"queued": "queue", "running": "run", "judging": "run", "done": "closed", "failed": "closed"}
         lanes[key.get(task.status, "check")]["cards"].append(task)
-    flows = catalog.flows(request.user).filter(published=True, archived=False).exclude(name="上下文记录")
     return render(request, "board.html", {"columns": groups.values() if request.GET.get("layout") == "node" and groups else lanes.values(),
                                          "lanes": lanes.values(), "task_count": len(tasks), "owners": owners, "flows": flows,
                                          "schemas": {f.pk: f.definition.get("fields", {}) for f in flows},
@@ -79,7 +86,8 @@ def board(request):
                                          "assign_groups": catalog.scoped(request.user, AgentGroup.objects.filter(enabled=True)),
                                          "projects": Group.objects.all() if request.user.is_superuser else request.user.groups.all(),
                                          "machines": visible(request.user, Machine.objects.all()),
-                                         "create_values": request.POST.dict() if board_error else {},
+                                         "launch_preview": launch_preview,
+                                         "create_values": request.POST.dict() if board_error or launch_preview else {},
                                          "board_error": board_error}, status=400 if board_error else 200)
 
 
@@ -174,7 +182,7 @@ def detail(request, pk):
     from .documents import feed
     from .readiness import explain
     return render(request, "task.html", {"task": task, "rev": engine.current(task), "comments": comments,
-                                         "queue_reasons": explain(task),
+                                         "queue_reasons": explain(task), "access_attempt": operations.access_attempt(task),
                                          "opening": task.revisions.get(number=1),
                                          "document_blocks": feed(task),
                                          "children": Task.objects.filter(parent=task),

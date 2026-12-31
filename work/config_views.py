@@ -146,7 +146,7 @@ def workflow(request, pk):
             obj.pk = None
             obj.creator = request.user
             if obj.project_id is None and request.user.groups.exists():
-                obj.project = request.user.groups.first()
+                obj.project = request.workspace or request.user.groups.first()
             obj.version = (Workflow.objects.filter(name=obj.name).aggregate(v=Max("version"))["v"] or 0) + 1
             obj.published, obj.archived = False, False
             obj.save()

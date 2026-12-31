@@ -12,7 +12,7 @@ urlpatterns = [
     path("accounts/reset/sent/", auth_views.PasswordResetDoneView.as_view(template_name="account_form.html", extra_context={"heading": "检查恢复邮箱", "notice": "如果该邮箱已关联有效账号，我们会发送一小时内有效的恢复链接。"}), name="password_reset_done"),
     path("accounts/reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="account_form.html", extra_context={"heading": "设置新密码", "submit": "保存密码"}), name="password_reset_confirm"),
     path("accounts/reset/complete/", auth_views.PasswordResetCompleteView.as_view(template_name="account_form.html", extra_context={"heading": "密码已重置", "notice": "请使用新密码登录。"}), name="password_reset_complete"),
-    path("accounts/login/", auth_views.LoginView.as_view(template_name="account_form.html", extra_context={"heading": "登录工作空间", "submit": "登录"}), name="login"),
+    path("accounts/login/", accounts.WorkspaceLogin.as_view(), name="login"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("accounts/signup/", accounts.signup, name="signup"),
     path("accounts/join/", accounts.join, name="join"),

@@ -24,13 +24,30 @@ def payload(job):
     while original.resume_id:
         original = original.resume
     return {"id": job.pk, "task": job.task_id, "cycle": job.cycle, "action": job.action, "node": job.node,
+            "verify_access": job.config.get("verify_access", False),
+            "legacy_access": job.config.get("legacy_access", False),
+            "expected_head": job.config.get("expected_head"),
+            "release": job.task.workflow.definition.get("release"),
             "handoff_format": {"messages": [{"thread": "主题", "to": "接收动作名或空串", "text": "交接内容"}]},
             "context": job.context.text, "revision": job.context.number, "prior_results": history,
             "messages": collaboration.inbox(job.task, job.action), "inputs": job.task.inputs,
             "timeout": spec.get("timeout", 480),
             "settings": {**spec.get("settings", {}), **{k: job.config[k] for k in ("model", "profile") if job.config.get(k)}},
             "agent": job.config,
-            "resume": job.resume.session if job.resume_id else "", "workspace": f"task-{job.task_id}" if job.task.workflow.definition.get("shared_workspace") else original.pk}
+            "resume": job.resume.session if job.resume_id else "", "workspace": f"task-{job.task_id}" if job.task.workflow.definition.get("shared_workspace") else job.config.get("access_workspace", original.pk)}
+
+
+def access_attempt(task):
+    if task.status == "awaiting_access":
+        return task.attempt_set.filter(sequence=task.steps, status="error").first()
+    # Older runners queued rollback on an initial entitlement error. Only recover
+    # it before any rollback is claimed, and recheck the original tree on-host.
+    if task.status == "queued" and task.node == "回滚" and task.steps == 2 and task.workflow.definition.get("shared_workspace"):
+        from cli_sessions import access_error
+        first = task.attempt_set.filter(sequence=1, status="error", machine__isnull=False, exit_code=1).first()
+        if first and first.node == task.workflow.definition["start"] and access_error(first.output):
+            return first
+    return None
 
 
 @transaction.atomic
@@ -69,6 +86,22 @@ def save_artifact(machine, data):
 
 def apply_action(task, data, author):
     op = data["op"]
+    if op == "verify_access":
+        previous = access_attempt(task)
+        experiments.require(previous and previous.pk == int(data["attempt"]), "任务状态已变化，请刷新")
+        legacy = task.status == "queued"
+        if legacy:
+            updated = task.attempt_set.filter(sequence=task.steps, status="queued").update(status="cancelled", cancel=True)
+            experiments.require(updated == 1, "回滚已被领取，请先核对现场")
+        task.steps += 1
+        task.node, task.status = previous.node, "queued"
+        task.save(update_fields=["steps", "node", "status"])
+        Attempt.objects.create(task=task, cycle=task.cycles, node=task.node, sequence=task.steps,
+            agent=previous.agent, action=previous.action, pool=previous.pool, target=previous.machine.name,
+            context=engine.current(task), config={**previous.config, "verify_access": True, "legacy_access": legacy or previous.config.get("legacy_access", False),
+            "expected_head":previous.output.partition("\nHEAD ")[2] or previous.config.get("expected_head"),
+            "access_workspace": previous.config.get("access_workspace", previous.pk)})
+        return task
     if op == "converse":
         text = data["text"].strip()
         experiments.require(text, "请输入消息")

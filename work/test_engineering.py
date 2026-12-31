@@ -167,7 +167,34 @@ class EngineeringConfigurationTests(TestCase):
         self.assertContains(response, "机器池不匹配", status_code=400)
         self.assertFalse(Task.objects.filter(title="Denied").exists())
 
+    def test_preview_resolves_execution_without_enqueuing_and_requires_shared_capabilities(self):
+        self.client.post("/templates/engineering/", self.data())
+        flow = Workflow.objects.get(name="Complete engineering")
+        flow.published = True
+        flow.save()
+        machine = Machine.objects.create(name="build", pool="dev", project=self.project, token_hash="x",
+                                         last_seen=timezone.now(), capabilities={"code": {}})
+        data = {"workflow": flow.pk, "title": "Trial", "op": "preview"}
+        resp = self.client.post("/", data)
+        self.assertContains(resp, "暂无能执行全部自动节点的在线机器")
+        self.assertEqual(resp.context["launch_preview"]["rows"][0]["executor"], "Coder")
+        machine.capabilities["pipeline"] = {}
+        machine.save()
+        self.assertEqual(self.client.post("/", data).context["launch_preview"]["common"], ["build"])
+        self.assertFalse(Task.objects.exists())
+        task = engine.create_task(flow, "Launch", "", self.user.username, project=self.project)
+        self.assertIsNone(engine.claim(machine, ["code"]))
+        self.assertEqual(engine.claim(machine, ["code", "pipeline"]).task_id, task.pk)
+
     def test_group_form_and_download_bundle(self):
+        self.user.is_superuser = True
+        self.user.save()
+        session = self.client.session
+        session["workspace"] = self.project.pk
+        session.save()
+        for kind in ("machines", "agents", "agent-groups", "workflows"):
+            form = self.client.get(f"/settings/{kind}/new/").context["form"]
+            self.assertEqual(form["project"].value(), self.project.pk)
         self.assertContains(self.client.get("/settings/agent-groups/"), "Team")
         response = self.client.post("/settings/agent-groups/new/", {"name": "Reviewers", "project": self.project.pk,
             "members": [self.agent.pk], "enabled": "on"})

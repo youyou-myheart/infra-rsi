@@ -136,7 +136,9 @@ Agent 组入口 `/settings/agent-groups/`：选择同一工作区的 Agent 成�
 指定 Agent 或组；创建时选择可用且负载较低的成员，固定 Agent / Skill 快照。移除组成员、
 停用 Agent 或撤回工作区权限会阻止待领取任务，已有执行保留日志。
 
-从流程模板点击“创建工程模板”（`/templates/engineering/`），配置目标、机器池、执行者和四段脚本，
+要复现平台自优化，打开 `/templates/engineering/?preset=self`，选择配置了 infra-rsi 仓库的 Codex Agent、机器池及基线。预设包含健康探针的 case、本轮合入条件和最终停止条件。发布后点“用此版本创建任务 → 预览执行 → 创建并启动”。任务详情显示每轮基线、候选、部署、受测与合入提交。执行机的 Python 需安装 requirements.txt 中的依赖，或在测试命令中指定已配置好的解释器。
+
+自定义脚本模式：从流程模板点击“创建工程模板”（`/templates/engineering/`），取消固定候选，配置目标、机器池、执行者和四段脚本，
 生成可编辑草稿。检查节点后发布，再从看板按模板创建任务。工程路线：
 
 1. 代码修改 → Agent review → 部署 → 流水线 case → 优化评估。

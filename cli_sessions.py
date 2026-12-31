@@ -28,6 +28,14 @@ def config(action):
     return {"driver": "command", "argv": action} if isinstance(action, list) else action
 
 
+def access_error(output):
+    if "会员可使用 CLI" in output or "请升级权益" in output:
+        return "账号权益不足"
+    if any(term in output.lower() for term in ("invalid token", "unauthorized", "401 unauthorized")):
+        return "需要重新登录"
+    return ""
+
+
 def capabilities(actions):
     result = {}
     for name, action in actions.items():
@@ -65,6 +73,8 @@ def run(spec, job, cwd, call):
         if spec.get("model"):
             argv += ["--model", spec["model"]]
     env = {k: v for k, v in os.environ.items() if k not in ("RSI_RUNNER_TOKEN", "RSI_SECRET_KEY")}
+    if spec.get("review_cache"):
+        env["PYTHONPYCACHEPREFIX"] = spec["review_cache"]
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             cwd=cwd, env=env, start_new_session=True)
     lines = queue.Queue(maxsize=1024)

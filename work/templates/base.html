@@ -1,10 +1,10 @@
 {% load static %}<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}任务看板{% endblock %} · RSI Control</title>
-<link rel="stylesheet" href="{% static 'work/console.css' %}?v=9"><script defer src="{% static 'work/console.js' %}?v=9"></script></head>
-<body>{% include "icons.html" %}
+<link rel="stylesheet" href="{% static 'work/console.css' %}?v=10"><script defer src="{% static 'work/console.js' %}?v=10"></script></head>
+<body{% if not user.is_authenticated %} class="account-entry"{% endif %}>{% include "icons.html" %}
 <a class="skip" href="#content">跳到正文</a>
-<aside class="rail"><a class="brand" href="/"><svg><use href="#mark"/></svg><b>RSI<span>Control</span></b></a>
+{% if user.is_authenticated %}<aside class="rail"><a class="brand" href="/"><svg><use href="#mark"/></svg><b>RSI<span>Control</span></b></a>
 <div class="workspace-label"><span class="workspace-symbol">I</span><div><b>{{ request.workspace.name|default:"基础架构" }}</b><small><a href="/workspaces/">切换 / 管理工作区</a></small></div></div><nav aria-label="工作区"><small>工作台</small>
 <a {% if request.path == '/' %}class="active"{% endif %} href="/">{% include "icon.html" with icon="board" %}任务看板</a>
 <a {% if request.path == '/inbox/' %}class="active"{% endif %} href="/inbox/">{% include "icon.html" with icon="tray" %}待办</a>
@@ -16,6 +16,6 @@
 <a {% if kind == 'automations' %}class="active"{% endif %} href="/settings/automations/">{% include "icon.html" with icon="grid" %}自动化</a>
 <a {% if request.path == '/workspaces/' %}class="active"{% endif %} href="/workspaces/">{% include "icon.html" with icon="grid" %}工作区</a>
 <a href="/operations/">{% include "icon.html" with icon="tray" %}运行与审计</a>
-</nav><div class="rail-note"><span>从想法到验证</span><p>让每次变更<br>成为下一轮的起点。</p></div><div class="railfoot">{% if user.is_authenticated %}<span class="avatar">{{ user.username|slice:":1"|upper }}</span><a href="/accounts/password/" title="修改密码">{{ user.username }}</a><form method="post" action="/accounts/logout/">{% csrf_token %}<button title="退出登录" aria-label="退出登录">{% include "icon.html" with icon="exit" %}</button></form>{% else %}<a href="/accounts/login/">登录工作空间 →</a>{% endif %}</div></aside>
+</nav><div class="rail-note"><span>从想法到验证</span><p>让每次变更<br>成为下一轮的起点。</p></div><div class="railfoot">{% if user.is_authenticated %}<span class="avatar">{{ user.username|slice:":1"|upper }}</span><a href="/accounts/password/" title="修改密码">{{ user.username }}</a><form method="post" action="/accounts/logout/">{% csrf_token %}<button title="退出登录" aria-label="退出登录">{% include "icon.html" with icon="exit" %}</button></form>{% else %}<a href="/accounts/login/">登录工作空间 →</a>{% endif %}</div></aside>{% endif %}
 <div class="shell"><header class="crumb"><span>{% include "icon.html" with icon="grid" %}{{ request.workspace.name|default:"基础架构工作区" }}</span><i>/</i><span>{% block crumb %}任务看板{% endblock %}</span><span class="crumb-end">RSI / WORKSPACE</span></header>
 <main id="content">{% for message in messages %}<p class="connect-notice" role="status">{{ message }}</p>{% endfor %}{% block content %}{% endblock %}</main></div></body></html>
