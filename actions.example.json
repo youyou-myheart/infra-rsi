@@ -1,0 +1,5 @@
+{
+  "check": ["python3", "-c", "import json,sys; job=json.load(sys.stdin); print('上下文读取成功，版本:', job['revision'])"],
+  "review": {"driver": "codex", "sandbox": "read-only"},
+  "claude-review": {"driver": "claude"}
+}

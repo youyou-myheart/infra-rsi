@@ -1,0 +1,3 @@
+有人申请重置你的 RSI Control 密码。若这是你本人操作，请在一小时内打开：
+{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}
+未申请重置可忽略此邮件。

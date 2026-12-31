@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}运行与审计{% endblock %}{% block content %}
+<header class="pagehead"><div><span class="eyebrow">OPERATIONS / HEALTH</span><h1>运行与审计</h1><p class="subtitle">工作区执行状态与最近 100 条操作记录。</p></div></header>
+<section class="config-guide"><p>排队 {{ queued }} · 待确认 {{ review }}</p><h2>离线机器</h2>{% for machine in offline %}<p>{{ machine.name }} · {{ machine.last_seen|default:"尚未连接" }}</p>{% empty %}<p>已注册机器均在线。</p>{% endfor %}</section>
+<section class="panel"><h2>操作记录</h2>{% for entry in audit %}<p><time>{{ entry.created|date:"m-d H:i:s" }}</time> · {{ entry.actor.username|default:"已移除账号" }} · {{ entry.action }} · <code>{{ entry.target }}</code></p>{% empty %}<p>暂无操作记录。</p>{% endfor %}</section>{% endblock %}

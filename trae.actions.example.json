@@ -1,0 +1,7 @@
+{
+  "trae": {
+    "driver": "trae",
+    "protocol": "exec",
+    "argv": ["traecli"]
+  }
+}

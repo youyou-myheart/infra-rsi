@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load static %}{% block title %}{{ task.title }}{% endblock %}{% block crumb %}<a href="/">任务看板</a> / RSI-{{ task.pk }}{% endblock %}
+{% block content %}
+<header class="pagehead taskhead"><div><code class="taskid">RSI-{{ task.pk }}</code><h1>{{ task.title }}</h1><p class="subtitle">{{ task.workflow }} · {{ task.node }}{% if task.parent_id %} · <a href="{% url 'task' task.parent_id %}">查看父任务 ↗</a>{% endif %}</p></div><span class="state" data-state="{{ task.status }}">{{ task.state_label }}</span></header>
+<section class="config-guide" data-progress="{% url 'task_status' task.pk %}"><h2>执行进度</h2><p data-summary>{{ task.state_label }} · {{ task.node }}</p><p data-guidance></p><small data-connection role="status"></small><details><summary>各节点耗时与结果</summary><div data-attempts></div></details><details><summary>逐轮指标比较</summary><div data-metrics></div></details></section><script defer src="{% static 'work/progress.js' %}"></script>
+{% if queue_reasons %}<section class="config-guide"><b>等待执行</b><ul>{% for reason in queue_reasons %}<li>{{ reason }}</li>{% endfor %}</ul><a href="/settings/machines/">查看机器</a> · <a href="">刷新状态</a></section>{% endif %}
+<details class="config-guide"><summary>工程路线 · 已执行 {{ task.steps }} / {{ task.workflow.definition.budget|default:32 }} 个节点{% if task.workflow.definition.max_cycles %} · 第 {{ task.cycles }} / {{ task.workflow.definition.max_cycles }} 轮{% endif %}</summary><div class="config-flow">{% for name, node in task.workflow.definition.nodes.items %}<div {% if name == task.node %}class="current-node"{% endif %}><strong>{{ name }}{% if name == task.node %} ← 当前{% endif %}</strong><small>成功 → {{ node.success }}<br>失败 → {{ node.failure }}</small></div>{% endfor %}</div></details>
+<div class="tasklayout"><div class="taskbody"><nav class="anchors" aria-label="任务内容"><a class="active" href="#context">对话</a><a href="#runs">执行记录</a><a href="#discussion">子任务</a>{% if task.experiment %}<a href="#experiment">基线评估</a>{% endif %}</nav>
+<div id="context" class="panel document-panel" data-task-pane><header class="panelhead"><div><span class="eyebrow">CONVERSATION</span><h2>对话</h2></div></header>
+<p class="selection-hint">点击文字直接修改，离开段落自动保存。选中文字即可评论。</p>
+<section class="document-entry" data-document-container>
+<header><span class="mini-avatar">{{ opening.author|slice:":1"|upper }}</span><b>{{ opening.author }}</b><small>消息</small>{% include "document_menu.html" %}</header>
+<div id="context-document" class="context-document" tabindex="0" aria-label="首条消息" contenteditable="plaintext-only" role="textbox" aria-multiline="true" data-review-document data-task-id="{{ task.pk }}" data-title="首条消息" data-revision="{{ rev.number }}">{{ rev.text }}</div>
+<p class="inline-save-status" role="status" aria-live="polite"></p>
+</section>
+<div id="comment-composer" class="comment-composer" role="dialog" aria-labelledby="comment-title" hidden>
+<header><h3 id="comment-title">添加评论</h3><button type="button" data-close-comment aria-label="关闭评论框">×</button></header>
+<form id="ask" method="post">{% csrf_token %}<input type="hidden" name="base" value="{{ rev.number }}"><input type="hidden" name="start"><input type="hidden" name="end"><input type="hidden" name="op" value="ask">
+<blockquote id="selected-quote"></blockquote><label>评论内容<textarea name="question" required rows="3" placeholder="提出问题或说明希望如何修改"></textarea></label>
+<label>复核流程<select name="workflow"><option value="">默认选区复核</option>{% for f in flows %}<option value="{{ f.pk }}">{{ f }}</option>{% endfor %}</select></label>
+<p class="comment-error" role="alert"></p><footer><span>发送后创建复核子任务</span><button class="primary">发送评论</button></footer></form></div>
+
+<div id="document-feed">{% include "document_feed.html" %}</div>
+<form method="post" class="conversation-compose">{% csrf_token %}<input type="hidden" name="op" value="converse">
+<label>给 Agent 的消息<textarea name="text" required rows="3" placeholder="继续讨论、要求修改方案，或说明下一步要做什么"></textarea></label>
+<footer><label>交给<select name="workflow">{% for f in flows %}{% if f.name != '上下文记录' %}<option value="{{ f.pk }}" {% if f.name == '选区复核' %}selected{% endif %}>{{ f }}</option>{% endif %}{% endfor %}</select></label><button class="primary">发送给 Agent</button></footer></form>
+<dialog id="document-history" aria-labelledby="history-title"><header><h2 id="history-title">修订记录</h2><button type="button" data-close-history aria-label="关闭">×</button></header><div class="history-content"></div></dialog>
+
+</div>
+<div id="runs" class="panel" data-task-pane><h2>执行记录</h2>{% for a in task.attempt_set.all %}<section class="run-entry"><h3><span class="run-number">{{ a.sequence }}</span>{{ a.node }} <code>{{ a.status }}</code></h3><small>{{ a.machine.name }} · 输入 v{{ a.context.number }} {% if a.session %}· 会话 {{ a.session }}{% endif %}</small>
+{% if a.agent_id %}<details><summary>执行配置 · {{ a.config.name }} v{{ a.config.version }}</summary><p>{{ a.config.pool }} / {{ a.config.action }} · {{ a.config.model|default:"默认模型" }}</p><pre>{{ a.config.instructions }}</pre>{% for skill in a.config.skills %}<p>{{ skill.name }} v{{ skill.version }}</p>{% endfor %}{% if a.status == 'queued' %}<p>等待有空闲槽位、标签匹配的 Runner；Agent 须保持启用且任务创建者仍有使用权限。</p>{% endif %}</details>{% endif %}
+<pre>{{ a.output }}</pre><form method="post">{% csrf_token %}<input type="hidden" name="attempt" value="{{ a.pk }}">{% if a.exit_code != None %}<button name="op" value="evidence">审阅并批注输出</button>{% endif %}
+{% if a.sequence == task.steps %}{% if a.status == 'running' or a.status == 'queued' %}<button name="op" value="cancel">取消执行</button>{% elif task.status == 'review' or task.status == 'failed' or task.status == 'done' %}<button name="op" value="retry">以当前正文重试</button>{% if a.session %}<button name="op" value="resume">续接原会话</button>{% endif %}{% endif %}{% endif %}</form>
+{% if a.status == 'running' %}<pre data-live="{{ a.pk }}"></pre>{% endif %}
+<details><summary>运行事件</summary>{% for e in a.event_set.all %}<pre>{{ e.channel }} · {{ e.text }}</pre><form method="post">{% csrf_token %}<input type="hidden" name="attempt" value="{{ a.pk }}"><input type="hidden" name="event" value="{{ e.pk }}"><button name="op" value="evidence">审阅此段</button></form>{% endfor %}</details>
+{% for obj in a.artifact_set.all %}<a href="{% url 'artifact' obj.pk %}">{{ obj.name }}</a> <small>{{ obj.digest }}</small>{% endfor %}</section>{% empty %}<p>暂无执行记录。</p>{% endfor %}
+</div>
+<div id="discussion" class="panel" data-task-pane><section><h2>任务协作</h2>
+<form method="post">{% csrf_token %}<label>讨论主题 <input name="thread" required></label> <label>接收动作或 Agent <input name="recipient" placeholder="留空发给全组"></label><textarea name="text" required aria-label="消息正文"></textarea><button name="op" value="message">发送消息</button></form>
+<details><summary>派发子任务</summary><form method="post">{% csrf_token %}<input name="title" required placeholder="子任务标题"><select name="workflow">{% for f in flows %}<option value="{{ f.pk }}">{{ f }}</option>{% endfor %}</select><textarea name="text" placeholder="交接说明"></textarea><button name="op" value="delegate">派发</button></form></details>
+{% for c in children %}<p><a href="{% url 'task' c.pk %}">{{ c.title }}</a> · {{ c.state_label }} {% if c.owner %}→ {{ c.owner }}{% endif %}</p>{% endfor %}</section>
+</div>
+{% if task.experiment %}<div id="experiment" class="panel" data-task-pane>{% if task.experiment %}<section><h2>基线评估：{{ task.experiment.scope.scope }}</h2><p>{{ task.experiment.baseline }} → {{ task.experiment.candidate }} · {{ task.experiment.verdict }}</p><details><summary>冻结的规则与评估证据</summary><pre>{{ task.experiment.policy }}</pre><pre>{{ task.experiment.evidence }}</pre></details>
+{% if task.experiment.promoted %}<form method="post">{% csrf_token %}<input name="title" required placeholder="下一轮目标"><input name="candidate" required placeholder="候选版本"><button name="op" value="next">创建下一轮</button></form>{% elif task.status == 'done' and task.experiment.verdict == 'passed' %}<form method="post">{% csrf_token %}<button name="op" value="promote">晋升候选为基线</button></form>{% endif %}</section>{% endif %}
+</div>{% endif %}
+</div><aside class="review-sidebar"><div class="comment-section"><header class="panelhead"><h3 id="active-document-title">首条消息 · 评论</h3><span id="comment-sync" role="status" aria-live="polite"></span></header>
+<button type="button" id="refresh-comments" hidden>有新结果，点击更新评论</button>
+<div id="comment-threads">{% include "comments.html" %}</div></div>
+<div class="facts"><h2>任务信息</h2><dl><dt>当前节点</dt><dd>{{ task.node }}</dd><dt>负责人</dt><dd>{{ task.owner|default:"未分配" }}</dd><dt>项目</dt><dd>{{ task.project|default:"默认项目" }}</dd><dt>模板</dt><dd>{{ task.workflow }}</dd><dt>文档版本</dt><dd>v{{ rev.number }}</dd></dl>{% if task.status == 'waiting' or task.status == 'review' %}<form method="post">{% csrf_token %}<input type="hidden" name="base" value="{{ rev.number }}"><input type="hidden" name="step" value="{{ task.steps }}"><button name="op" value="success">核对通过</button> <button name="op" value="failure">进入失败分支</button></form>{% endif %}</div></aside></div>
+{% endblock %}

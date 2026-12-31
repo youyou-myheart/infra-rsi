@@ -1,0 +1,39 @@
+{
+  "merge": {
+    "driver": "merge",
+    "repo": "/srv/rsi/integration.git",
+    "branch": "main"
+  },
+  "canary": {
+    "driver": "deploy",
+    "repo": "/srv/rsi/integration.git",
+    "root": "/srv/rsi/deploy/canary"
+  },
+  "benchmark": {
+    "driver": "benchmark",
+    "repo": "/srv/rsi/integration.git",
+    "benchmark": [
+      "/srv/rsi/bin/measure-build"
+    ]
+  },
+  "expand": {
+    "driver": "deploy",
+    "repo": "/srv/rsi/integration.git",
+    "root": "/srv/rsi/deploy/fleet"
+  },
+  "undo-expand": {
+    "driver": "rollback",
+    "repo": "/srv/rsi/integration.git",
+    "root": "/srv/rsi/deploy/fleet"
+  },
+  "undo-canary": {
+    "driver": "rollback",
+    "repo": "/srv/rsi/integration.git",
+    "root": "/srv/rsi/deploy/canary"
+  },
+  "revert": {
+    "driver": "revert",
+    "repo": "/srv/rsi/integration.git",
+    "branch": "main"
+  }
+}

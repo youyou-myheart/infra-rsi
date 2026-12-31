@@ -1,0 +1,12 @@
+{% for b in document_blocks %}
+<section class="document-entry" data-document-container>
+<header><span class="mini-avatar">{{ b.author|slice:":1"|upper }}</span><b>{{ b.author }}</b><small>{{ b.kind }}</small>{% if not b.pending %}{% include "document_menu.html" %}{% endif %}</header>
+{% if b.pending %}<p class="selection-hint">{{ b.title }} · {{ b.status }}，回复会自动更新。</p>
+{% else %}
+{% if b.collapsed %}<details><summary>{{ b.title }}</summary>{% endif %}
+<div class="context-document" tabindex="0" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="{{ b.title }}" data-review-document data-title="{{ b.title }}" data-task-id="{{ b.task_id|default_if_none:'' }}" data-parent-id="{{ b.parent_id }}" data-attempt-id="{{ b.attempt_id }}" data-event-id="{{ b.event_id|default:'' }}" data-revision="{{ b.version }}">{{ b.text }}</div>
+<p class="inline-save-status" role="status" aria-live="polite"></p>
+{% if b.artifacts %}<p>{% for artifact in b.artifacts %}<a href="{% url 'artifact' artifact.pk %}">{{ artifact.name }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% if b.collapsed %}</details>{% endif %}
+{% endif %}</section>
+{% empty %}<p class="selection-hint">在下方发送消息，开始与 Agent 协作。</p>{% endfor %}

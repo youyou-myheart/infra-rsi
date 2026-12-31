@@ -1,0 +1,6 @@
+{% load static %}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · RSI Control</title><link rel="stylesheet" href="{% static 'work/console.css' %}"></head>
+<body class="loginpage">{% include "icons.html" %}<main class="loginbox"><div class="loginbanner"><span class="brand"><svg><use href="#mark"/></svg><b>RSI<span>Control</span></b></span></div>
+<form method="post" action="{{ app_path }}" class="createform">{% csrf_token %}<h1>登录工作区</h1>{{ form.non_field_errors }}
+<label for="{{ form.username.id_for_label }}">{{ form.username.label }}{{ form.username }}</label>{{ form.username.errors }}
+<label for="{{ form.password.id_for_label }}">{{ form.password.label }}{{ form.password }}</label>{{ form.password.errors }}
+<input type="hidden" name="next" value="{{ next }}"><button class="primary">登录</button></form></main></body></html>

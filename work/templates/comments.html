@@ -1,0 +1,16 @@
+{% for c in comments %}<article class="comment-thread" id="comment-{{ c.pk }}" data-comment="{{ c.pk }}">
+<header><span class="state" data-state="{{ c.child.status }}">{% if c.status == 'accept' %}已应用{% elif c.status == 'close' %}已关闭{% else %}{{ c.child.state_label }}{% endif %}</span><a href="{% url 'task' c.child_id %}">子任务 #{{ c.child_id }} ↗</a></header>
+<blockquote>{{ c.quote }}</blockquote><p class="comment-question">{{ c.question }}</p>
+{% if c.answer %}<pre>{{ c.answer }}</pre>{% elif c.status == 'open' %}<p class="selection-hint">等待子任务执行；结果会自动更新。</p>{% endif %}
+{% if c.evidence %}<p>证据：{{ c.evidence }}</p>{% endif %}
+{% if c.status == 'open' %}
+<form method="post" data-comment-action>{% csrf_token %}<input type="hidden" name="comment" value="{{ c.pk }}"><input type="hidden" name="base" value="{{ rev.number }}"><input type="hidden" name="child" value="{{ c.child_id }}">
+{% if c.child.status == 'done' %}<details {% if c.has_suggestion %}open{% endif %}><summary>修改建议</summary>
+<div class="suggestion-grid"><div><small>选中原文</small><pre>{{ c.quote }}</pre></div><label>替换为<textarea name="replacement" rows="4">{{ c.suggestion }}</textarea></label></div>
+{% if not c.has_suggestion %}<p class="selection-hint">子任务未提供替换文字，可填写建议后应用。</p>{% endif %}
+{% if c.anchor_error %}<p class="comment-error">{{ c.anchor_error }}</p><p class="selection-hint">请在正文重新选择目标文字并创建评论；不会自动替换其他相同内容。</p>
+{% else %}<div class="apply-preview"><small>目标：文档 v{{ rev.number }} · 第 {{ c.paragraph }} 行</small><p class="target-context">{{ c.prefix }}<mark>{{ c.quote }}</mark>{{ c.suffix }}</p><small>应用后预览</small><p class="replacement-preview" data-prefix="{{ c.prefix }}" data-suffix="{{ c.suffix }}"></p></div>
+<button name="op" value="accept" class="primary">确认替换选中文字</button>{% endif %}</details>{% endif %}
+<button name="op" value="close">关闭评论</button><p class="comment-error" role="alert"></p></form>
+<form method="post" data-comment-action>{% csrf_token %}<input type="hidden" name="comment" value="{{ c.pk }}"><label>继续追问<input required name="question" placeholder="补充问题"></label><button name="op" value="followup">发送追问</button><p class="comment-error" role="alert"></p></form>
+{% endif %}{% if c.status == 'accept' and c.application %}<p class="selection-hint">{{ c.application.author }} 已应用 · v{{ c.application.from_revision }} → v{{ c.application.to_revision }}</p>{% endif %}</article>{% empty %}<p class="selection-hint">还没有评论。选中文字，开始第一次评审。</p>{% endfor %}

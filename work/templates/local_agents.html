@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}接管 Agent{% endblock %}{% block crumb %}Agent / 本机接管{% endblock %}
+{% block content %}
+<header class="pagehead"><div><span class="eyebrow">AGENT / CONNECT</span><h1>让 Agent 接手工作<span class="heading-dot">.</span></h1><p class="subtitle">选择本机 CLI，接入你的任务与对话。</p></div><a href="/settings/agents/">返回 Agent →</a></header>
+<div class="config-guide"><b>本机 = 运行 RSI 控制面的电脑</b><p>沿用这台电脑的 CLI 登录和默认模型。接管后会执行平台分配的任务，验证会发送一次简短模型请求。</p><a href="/settings/machines/new/">要连接其他电脑？注册远端 Runner →</a></div>
+{% for message in messages %}<p class="connect-notice" role="status">{{ message }}</p>{% endfor %}
+{% if error %}<p class="config-warning" role="alert">{{ error }}</p>{% endif %}
+{% if not allowed %}<section class="config-empty"><h2>此账号尚未开通本机接管</h2><p>请联系控制面管理员启用本机操作权限。你仍然可以创建 Agent，或通过机器池接入远端 Runner。</p><details><summary>管理员配置</summary><p>在控制面的启动环境中将当前用户名加入 <code>RSI_LOCAL_OPERATORS</code>，并设置 <code>RSI_LOCAL_URL</code> 为控制面的本机地址，再重启控制面。</p></details></section>
+{% else %}
+<section class="connect-layout">
+<div class="panel connect-setup"><span class="eyebrow">01 / 发现 CLI</span><h2>选择执行者</h2>
+<ul class="cli-discovery">{% for row in providers %}<li><strong>{{ row.label }}</strong><span class="config-tag">{% if row.found %}已发现{% else %}未安装{% endif %}</span></li>{% endfor %}</ul>
+<a href="{% url 'local_agents' %}">重新检测</a>
+<form method="post" class="connect-form">{% csrf_token %}<input type="hidden" name="op" value="connect">
+<span class="eyebrow">02 / 设置 Agent</span>{{ form.as_p }}
+<p class="subtitle">已有的本机配置会直接复用；新 Agent 默认仅你可用。职责、模型与 Skill 可在接入后调整。</p>
+<span class="eyebrow">03 / 连接并验证</span><button class="primary">接管并验证</button>
+<p class="subtitle">自动配置 Runner 与对话模板，登录状态与模型验证结果分别显示。</p></form></div>
+<div class="connect-managed"><div class="sectionhead"><h2>接管状态</h2><small id="connect-sync" aria-live="polite">状态每 4 秒更新</small></div>
+{% for row in providers %}{% if row.connection %}{% with conn=row.connection %}
+<article class="panel managed-agent" data-provider="{{ row.provider }}"><header><div><span class="eyebrow">{{ row.label }} / {{ conn.machine.project|default:"默认项目" }}</span><h2>{{ conn.agent.name }}</h2></div><span class="config-tag" data-field="transport">{{ row.transport }}</span></header>
+<dl class="connect-facts"><dt>CLI 登录</dt><dd data-field="login_status">{{ conn.login_status }}</dd><dt>模型验证</dt><dd data-field="probe-title">{{ row.probe.0 }}</dd></dl>
+<p class="connect-result" data-field="probe-detail">{{ row.probe.1 }}</p>
+<a data-field="probe-link" {% if conn.probe_id %}href="/tasks/{{ conn.probe_id }}/"{% else %}hidden{% endif %}>打开验证对话 →</a>
+<form method="post" class="connect-actions">{% csrf_token %}<input type="hidden" name="provider" value="{{ row.provider }}">
+<button name="op" value="check">检查登录</button><button name="op" value="login">官方登录 / 切换账号</button><button name="op" value="verify">重新验证</button>
+<button name="op" value="pause">暂停接管</button><button name="op" value="start">连接 / 恢复接管</button></form>
+<div class="connect-login" data-field="login-box" {% if not row.login %}hidden{% endif %}>
+<p data-field="login-message">{% if row.login.phase == 'waiting' %}正在等待官方授权。完成后点击“检查登录”。{% elif row.login.phase == 'complete' %}登录流程已完成，请检查登录并重新验证。{% else %}登录流程已结束或超时，可重新发起官方登录。{% endif %}</p>
+<a data-field="login-url" target="_blank" rel="noopener noreferrer" {% if row.login.url %}href="{{ row.login.url }}"{% else %}hidden{% endif %}>打开官方授权页面 ↗</a>
+{% if row.provider == 'trae' %}<form method="post" data-field="code-form" {% if row.login.phase != 'waiting' %}hidden{% endif %}>{% csrf_token %}<input type="hidden" name="provider" value="{{ row.provider }}"><input type="hidden" name="op" value="code"><label>官方页面若提供授权码，可在此粘贴<input name="code" type="password" autocomplete="off" maxlength="4000" required></label><button>提交授权码</button></form>{% endif %}</div>
+<footer><a href="/settings/agents/{{ conn.agent_id }}/">设置职责、模型、Skill →</a><a href="/settings/workflows/{{ conn.workflow_id }}/">查看对话模板 →</a><a href="/?workflow={{ conn.workflow_id }}">去看板创建任务 →</a></footer>
+<p class="subtitle">暂停后不再领取新任务，当前任务继续完成。官方登录会更新此电脑的 CLI 账号。</p></article>
+{% endwith %}{% endif %}{% endfor %}
+<div class="config-guide"><b>下一步</b><p>验证通过后，在看板创建任务时选择本机对话模板。也可以在其他流程节点中选择这个 Agent。</p><p>没有发现 CLI？先通过其官方安装方式安装到此电脑，再点击“重新检测”。</p></div>
+</div></section>
+<script defer src="{% static 'work/local-agents.js' %}"></script>
+{% endif %}{% endblock %}
